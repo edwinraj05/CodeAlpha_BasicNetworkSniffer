@@ -77,13 +77,30 @@ def run_with_scapy(iface, count, bpf_filter, verbose):
           f"filter={bpf_filter or '(none)'} count={count or 'infinite'}")
     print("Press Ctrl+C to stop.\n")
 
-    sniff(
-        iface=iface,
-        filter=bpf_filter,
-        prn=describe_packet,
-        count=count,
-        store=False,
-    )
+    # NOTE: We deliberately avoid passing count= directly to sniff().
+    # Some Scapy versions on newer Python releases (e.g. 3.14) hit an
+    # internal bug comparing count to a None session.count, raising:
+    #   TypeError: '<' not supported between instances of 'int' and 'NoneType'
+    # Using a stop_filter callback avoids that code path entirely while
+    # achieving the same "stop after N packets" behavior.
+    if count:
+        def stop_after_count(pkt):
+            return describe_packet.count > count
+
+        sniff(
+            iface=iface,
+            filter=bpf_filter,
+            prn=describe_packet,
+            store=False,
+            stop_filter=stop_after_count,
+        )
+    else:
+        sniff(
+            iface=iface,
+            filter=bpf_filter,
+            prn=describe_packet,
+            store=False,
+        )
 
 
 # ---------------------------------------------------------------------------
